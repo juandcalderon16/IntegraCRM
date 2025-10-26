@@ -65,8 +65,8 @@ export function AddUserDialog({ isOpen, onOpenChange, onUserAdded }: AddUserDial
 
   const onSubmit = async (data: UserFormData) => {
     setIsSubmitting(true);
-
-    // Simulate backend call
+    
+    // Simulate async operation
     await new Promise(resolve => setTimeout(resolve, 500));
     
     onUserAdded(data);
