@@ -66,14 +66,14 @@ export function AddUserDialog({ isOpen, onOpenChange, onUserAdded }: AddUserDial
   const onSubmit = async (data: UserFormData) => {
     setIsSubmitting(true);
 
-    // Simulate backend call - using local state instead of Firestore
+    // Simulate backend call
     await new Promise(resolve => setTimeout(resolve, 500));
     
     onUserAdded(data);
     
     toast({
       title: 'User Added',
-      description: `${data.firstName} ${data.lastName} has been added to the local list.`,
+      description: `${data.firstName} ${data.lastName} has been added locally.`,
     });
 
     form.reset();
