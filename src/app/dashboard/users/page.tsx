@@ -38,12 +38,14 @@ import { useMemoFirebase } from "@/firebase/provider";
 export default function UsersPage() {
   const firestore = useFirestore();
   
-  const usersCollectionRef = useMemoFirebase(() => {
-      if (!firestore) return null;
-      return collection(firestore, 'users');
-  }, [firestore]);
+  // const usersCollectionRef = useMemoFirebase(() => {
+  //     if (!firestore) return null;
+  //     return collection(firestore, 'users');
+  // }, [firestore]);
 
-  const { data: users, isLoading } = useCollection<User>(usersCollectionRef);
+  // const { data: users, isLoading } = useCollection<User>(usersCollectionRef);
+  const users: User[] = [];
+  const isLoading = false;
 
   return (
     <Card>
