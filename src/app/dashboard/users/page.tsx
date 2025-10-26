@@ -28,17 +28,29 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { User } from "@/lib/types";
-import { MoreHorizontal, PlusCircle, Search, Construction } from "lucide-react";
+import type { User, UserRole } from "@/lib/types";
+import { MoreHorizontal, PlusCircle, Search, Loader2 } from "lucide-react";
 import { AddUserDialog } from "@/components/users/AddUserDialog";
 import { useState } from "react";
+import { useFirestore, useCollection } from "@/firebase";
+import { collection } from "firebase/firestore";
+import { useMemoFirebase } from "@/firebase/provider";
+
+const roleColors: Record<UserRole, string> = {
+  Administrator: "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800",
+  Sales: "bg-green-100 text-green-800 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-800",
+  Analyst: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800",
+  Service: "bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/30 dark:text-yellow-300 dark:border-yellow-800",
+  Manager: "bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:border-purple-800",
+};
 
 
 export default function UsersPage() {
   const [isAddUserOpen, setAddUserOpen] = useState(false);
   
-  const users: User[] = []; // Empty array to avoid errors
-  const isLoading = false; // Set loading to false
+  const firestore = useFirestore();
+  const usersCollectionRef = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
+  const { data: users, isLoading } = useCollection<User>(usersCollectionRef);
 
   return (
     <>
@@ -55,7 +67,7 @@ export default function UsersPage() {
               <div className="flex items-center gap-2">
                   <div className="relative">
                       <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                      <Input placeholder="Search users..." className="pl-8 w-48" disabled />
+                      <Input placeholder="Search users..." className="pl-8 w-48" />
                   </div>
                   <Button onClick={() => setAddUserOpen(true)}>
                       <PlusCircle className="mr-2 h-4 w-4" />
@@ -65,13 +77,60 @@ export default function UsersPage() {
           </div>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-col items-center justify-center h-64 text-center">
-            <Construction className="h-12 w-12 text-muted-foreground" />
-            <h3 className="mt-4 text-lg font-semibold">Under Construction</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              User management is currently being worked on. Please check back later.
-            </p>
-          </div>
+          {isLoading ? (
+            <div className="flex justify-center items-center h-64">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+          ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>User</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {users?.map((user) => (
+                <TableRow key={user.id}>
+                  <TableCell>
+                    <div className="flex items-center gap-3">
+                      <Avatar>
+                        <AvatarFallback>{user.firstName?.charAt(0)}{user.lastName?.charAt(0)}</AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <div className="font-medium">{user.firstName} {user.lastName}</div>
+                        <div className="text-sm text-muted-foreground">{user.email}</div>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline" className={roleColors[user.roleId as UserRole] || ''}>
+                      {user.roleId}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button aria-haspopup="true" size="icon" variant="ghost">
+                          <MoreHorizontal className="h-4 w-4" />
+                          <span className="sr-only">Toggle menu</span>
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuItem>Edit</DropdownMenuItem>
+                        <DropdownMenuItem>Delete</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          )}
         </CardContent>
       </Card>
     </>
