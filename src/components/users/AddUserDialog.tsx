@@ -5,7 +5,6 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Loader2 } from 'lucide-react';
-import { collection } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -32,8 +31,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useFirestore, addDocumentNonBlocking } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
+import type { User } from '@/lib/types';
 
 const userSchema = z.object({
   firstName: z.string().min(1, 'First name is required'),
@@ -47,11 +46,11 @@ type UserFormData = z.infer<typeof userSchema>;
 interface AddUserDialogProps {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  onUserAdded: (user: Omit<User, 'id'>) => void;
 }
 
-export function AddUserDialog({ isOpen, onOpenChange }: AddUserDialogProps) {
+export function AddUserDialog({ isOpen, onOpenChange, onUserAdded }: AddUserDialogProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const firestore = useFirestore();
   const { toast } = useToast();
 
   const form = useForm<UserFormData>({
@@ -65,42 +64,21 @@ export function AddUserDialog({ isOpen, onOpenChange }: AddUserDialogProps) {
   });
 
   const onSubmit = async (data: UserFormData) => {
-    if (!firestore) return;
     setIsSubmitting(true);
+
+    // Simulate backend call
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    onUserAdded(data);
     
-    // Temporarily disabled due to persistent permission errors
     toast({
-        variant: 'destructive',
-        title: 'Feature Temporarily Disabled',
-        description: 'Adding users is currently disabled due to a backend configuration issue.',
-      });
-    setIsSubmitting(false);
+      title: 'User Added',
+      description: `${data.firstName} ${data.lastName} has been added.`,
+    });
+
+    form.reset();
     onOpenChange(false);
-    return;
-
-
-    /*
-    try {
-      const usersCollection = collection(firestore, 'users');
-      await addDocumentNonBlocking(usersCollection, data);
-
-      toast({
-        title: 'User Created',
-        description: `${data.firstName} ${data.lastName} has been added to the team.`,
-      });
-      form.reset();
-      onOpenChange(false);
-    } catch (error) {
-      console.error('Error creating user:', error);
-      toast({
-        variant: 'destructive',
-        title: 'Error',
-        description: 'Failed to create user. Please try again.',
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-    */
+    setIsSubmitting(false);
   };
 
   return (
@@ -165,7 +143,7 @@ export function AddUserDialog({ isOpen, onOpenChange }: AddUserDialogProps) {
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue placeholder="Select a role" />
-                      </SelectTrigger>
+                      </Trigger>
                     </FormControl>
                     <SelectContent>
                       <SelectItem value="Administrator">Administrator</SelectItem>

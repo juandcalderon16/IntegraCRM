@@ -51,12 +51,22 @@ const staticUsers: User[] = [
 
 export default function UsersPage() {
   const [isAddUserOpen, setAddUserOpen] = useState(false);
-  const [users] = useState<User[]>(staticUsers);
-  const isLoading = false;
+  const [users, setUsers] = useState<User[]>(staticUsers);
+
+  const handleAddUser = (newUser: Omit<User, 'id'>) => {
+    setUsers(currentUsers => [
+      ...currentUsers,
+      { ...newUser, id: (currentUsers.length + 2).toString() }
+    ]);
+  };
 
   return (
     <>
-      <AddUserDialog isOpen={isAddUserOpen} onOpenChange={setAddUserOpen} />
+      <AddUserDialog 
+        isOpen={isAddUserOpen} 
+        onOpenChange={setAddUserOpen}
+        onUserAdded={handleAddUser}
+      />
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -90,7 +100,7 @@ export default function UsersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {users?.map((user) => (
+              {users.map((user) => (
                 <TableRow key={user.id}>
                   <TableCell>
                     <div className="flex items-center gap-3">
