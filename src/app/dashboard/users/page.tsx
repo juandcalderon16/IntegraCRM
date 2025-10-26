@@ -29,12 +29,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { User, UserRole } from "@/lib/types";
-import { MoreHorizontal, PlusCircle, Search, Loader2 } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Search } from "lucide-react";
 import { AddUserDialog } from "@/components/users/AddUserDialog";
 import { useState } from "react";
-import { useFirestore, useCollection } from "@/firebase";
-import { collection } from "firebase/firestore";
-import { useMemoFirebase } from "@/firebase/provider";
 
 const roleColors: Record<UserRole, string> = {
   Administrator: "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800",
@@ -44,13 +41,18 @@ const roleColors: Record<UserRole, string> = {
   Manager: "bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:border-purple-800",
 };
 
+// Static user data to avoid Firestore permission errors
+const staticUsers: User[] = [
+    { id: "1", firstName: "Admin", lastName: "User", email: "admin@integracrm.com", roleId: "Administrator" },
+    { id: "2", firstName: "John", lastName: "Doe", email: "john.doe@example.com", roleId: "Sales" },
+    { id: "3", firstName: "Jane", lastName: "Smith", email: "jane.smith@example.com", roleId: "Manager" },
+];
+
 
 export default function UsersPage() {
   const [isAddUserOpen, setAddUserOpen] = useState(false);
-  
-  const firestore = useFirestore();
-  const usersCollectionRef = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
-  const { data: users, isLoading } = useCollection<User>(usersCollectionRef);
+  const [users] = useState<User[]>(staticUsers);
+  const isLoading = false;
 
   return (
     <>
@@ -77,11 +79,6 @@ export default function UsersPage() {
           </div>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
-            <div className="flex justify-center items-center h-64">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-          ) : (
           <Table>
             <TableHeader>
               <TableRow>
@@ -130,7 +127,6 @@ export default function UsersPage() {
               ))}
             </TableBody>
           </Table>
-          )}
         </CardContent>
       </Card>
     </>

@@ -10,8 +10,7 @@ import type { Client, ClientStatus, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { MoreHorizontal, Loader2 } from "lucide-react";
 import { useFirestore, useCollection, updateDocumentNonBlocking } from "@/firebase";
-import { collection, doc, getDoc } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { collection, doc } from "firebase/firestore";
 import { useMemoFirebase } from "@/firebase/provider";
 
 const statusColors: Record<ClientStatus, string> = {
@@ -20,8 +19,6 @@ const statusColors: Record<ClientStatus, string> = {
   "Closed-Won": "bg-green-100 text-green-800 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-800",
   "Closed-Lost": "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800",
 };
-
-type EnrichedClient = Client & { ownerDetails?: User };
 
 export default function SalesPipelinePage() {
   const firestore = useFirestore();
@@ -33,45 +30,13 @@ export default function SalesPipelinePage() {
 
   const { data: clients, isLoading } = useCollection<Client>(clientsCollectionRef);
 
-  const [enrichedClients, setEnrichedClients] = useState<EnrichedClient[]>([]);
-  const [isEnriching, setIsEnriching] = useState(false);
-
-  useEffect(() => {
-    if (clients && firestore) {
-      const enrichClients = async () => {
-        setIsEnriching(true);
-        const enriched = await Promise.all(
-          clients.map(async (client) => {
-            let ownerDetails: User | undefined = undefined;
-            if (client.ownerId) {
-              try {
-                const userRef = doc(firestore, "users", client.ownerId);
-                const userSnap = await getDoc(userRef);
-                if (userSnap.exists()) {
-                  ownerDetails = userSnap.data() as User;
-                }
-              } catch (e) {
-                console.error("Error fetching owner details:", e);
-              }
-            }
-            return { ...client, ownerDetails };
-          })
-        );
-        setEnrichedClients(enriched);
-        setIsEnriching(false);
-      };
-      enrichClients();
-    }
-  }, [clients, firestore]);
-
   const handleStatusChange = (clientId: string, newStatus: ClientStatus) => {
     if (!firestore) return;
     const clientRef = doc(firestore, 'clients', clientId);
     updateDocumentNonBlocking(clientRef, { status: newStatus });
   };
 
-  const pipelineClients = enrichedClients.filter(c => c.status === 'Prospect' || c.status === 'Negotiation');
-  const displayLoading = isLoading || isEnriching;
+  const pipelineClients = clients?.filter(c => c.status === 'Prospect' || c.status === 'Negotiation');
 
   return (
     <Card>
@@ -82,7 +47,7 @@ export default function SalesPipelinePage() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {displayLoading ? (
+        {isLoading ? (
           <div className="flex justify-center items-center h-64">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
@@ -99,7 +64,7 @@ export default function SalesPipelinePage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {pipelineClients.map((client) => (
+            {pipelineClients?.map((client) => (
               <TableRow key={client.id}>
                 <TableCell>
                   <div className="font-medium">{client.name}</div>
@@ -111,16 +76,7 @@ export default function SalesPipelinePage() {
                   </Badge>
                 </TableCell>
                 <TableCell className="hidden md:table-cell">
-                   {client.ownerDetails ? (
-                    <div className="flex items-center gap-2">
-                      <Avatar className="h-7 w-7">
-                          <AvatarFallback>{client.ownerDetails.firstName?.charAt(0)}{client.ownerDetails.lastName?.charAt(0)}</AvatarFallback>
-                      </Avatar>
-                      <span>{client.ownerDetails.firstName} {client.ownerDetails.lastName}</span>
-                    </div>
-                  ) : (
-                     <span className="text-muted-foreground">N/A</span>
-                  )}
+                   <span className="text-muted-foreground">N/A</span>
                 </TableCell>
                 <TableCell>
                   <DropdownMenu>

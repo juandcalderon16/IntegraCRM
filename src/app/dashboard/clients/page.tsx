@@ -59,7 +59,7 @@ export default function ClientsPage() {
             <TableRow>
               <TableHead>Client</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead className="hidden md:table-cell">Owner</TableHead>
+              <TableHead className="hidden md:table-cell">Owner ID</TableHead>
               <TableHead className="hidden lg:table-cell">Created At</TableHead>
               <TableHead>
                 <span className="sr-only">Actions</span>
@@ -79,7 +79,7 @@ export default function ClientsPage() {
                   </Badge>
                 </TableCell>
                 <TableCell className="hidden md:table-cell">
-                  <span className="text-muted-foreground">N/A</span>
+                  <span className="text-muted-foreground">{client.ownerId || 'N/A'}</span>
                 </TableCell>
                 <TableCell className="hidden lg:table-cell">
                   {format(new Date(client.createdAt), 'PP')}

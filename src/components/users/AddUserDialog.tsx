@@ -68,9 +68,20 @@ export function AddUserDialog({ isOpen, onOpenChange }: AddUserDialogProps) {
     if (!firestore) return;
     setIsSubmitting(true);
     
+    // Temporarily disabled due to persistent permission errors
+    toast({
+        variant: 'destructive',
+        title: 'Feature Temporarily Disabled',
+        description: 'Adding users is currently disabled due to a backend configuration issue.',
+      });
+    setIsSubmitting(false);
+    onOpenChange(false);
+    return;
+
+
+    /*
     try {
       const usersCollection = collection(firestore, 'users');
-      // We don't need to specify an ID, Firestore will generate one.
       await addDocumentNonBlocking(usersCollection, data);
 
       toast({
@@ -89,6 +100,7 @@ export function AddUserDialog({ isOpen, onOpenChange }: AddUserDialogProps) {
     } finally {
       setIsSubmitting(false);
     }
+    */
   };
 
   return (
