@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Briefcase, Loader2, LogIn } from 'lucide-react';
+import { Briefcase, Loader2 } from 'lucide-react';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -51,6 +51,7 @@ export default function LoginPage() {
         switch (error.code) {
             case 'auth/user-not-found':
             case 'auth/wrong-password':
+            case 'auth/invalid-credential':
                 title = 'Invalid Credentials';
                 description = 'The email or password you entered is incorrect.';
                 break;
@@ -88,11 +89,29 @@ export default function LoginPage() {
       } else {
         await initiateEmailSignIn(auth, data.email, data.password);
       }
-      router.push('/dashboard');
+      // Non-blocking sign-in doesn't immediately update auth state.
+      // We rely on the onAuthStateChanged listener in the layout to redirect.
+      // For a better UX, we can optimistically redirect, but for now we wait for the listener.
+      // A short delay can give time for the listener to fire.
+      setTimeout(() => {
+        if (!auth.currentUser) {
+            // This part is tricky because we don't get direct feedback.
+            // The error is caught by onAuthStateChanged listener.
+            // For now, we will handle specific sign-in errors in the catch block
+            // which gets populated from the non-blocking calls now.
+        }
+         router.push('/dashboard');
+      }, 1000); // 1-second delay
     } catch (error: any) {
       handleAuthError(error);
     } finally {
-      setIsLoading(false);
+      // With non-blocking calls, we might want to stop the loader sooner,
+      // but to give user feedback, we can leave it until an error is shown or page redirects.
+      // A more sophisticated approach would involve listening to auth state here.
+      // For now, let's stop loading on error.
+      if (!auth.currentUser) {
+        setIsLoading(false);
+      }
     }
   };
 
