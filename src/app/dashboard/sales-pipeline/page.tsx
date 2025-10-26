@@ -1,13 +1,18 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+'use client';
+
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { clients } from "@/lib/data";
-import type { ClientStatus } from "@/lib/types";
+import type { Client, ClientStatus, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, Loader2 } from "lucide-react";
+import { useFirestore, useCollection, updateDocumentNonBlocking } from "@/firebase";
+import { collection, doc, getDoc } from "firebase/firestore";
+import { useEffect, useState } from "react";
+import { useMemoFirebase } from "@/firebase/provider";
 
 const statusColors: Record<ClientStatus, string> = {
   "Prospect": "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800",
@@ -16,8 +21,57 @@ const statusColors: Record<ClientStatus, string> = {
   "Closed-Lost": "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800",
 };
 
+type EnrichedClient = Client & { ownerDetails?: User };
+
 export default function SalesPipelinePage() {
-  const pipelineClients = clients.filter(c => c.status !== 'Closed-Won' && c.status !== 'Closed-Lost');
+  const firestore = useFirestore();
+  
+  const clientsCollectionRef = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return collection(firestore, 'clients');
+  }, [firestore]);
+
+  const { data: clients, isLoading } = useCollection<Client>(clientsCollectionRef);
+
+  const [enrichedClients, setEnrichedClients] = useState<EnrichedClient[]>([]);
+  const [isEnriching, setIsEnriching] = useState(false);
+
+  useEffect(() => {
+    if (clients && firestore) {
+      const enrichClients = async () => {
+        setIsEnriching(true);
+        const enriched = await Promise.all(
+          clients.map(async (client) => {
+            let ownerDetails: User | undefined = undefined;
+            if (client.ownerId) {
+              try {
+                const userRef = doc(firestore, "users", client.ownerId);
+                const userSnap = await getDoc(userRef);
+                if (userSnap.exists()) {
+                  ownerDetails = userSnap.data() as User;
+                }
+              } catch (e) {
+                console.error("Error fetching owner details:", e);
+              }
+            }
+            return { ...client, ownerDetails };
+          })
+        );
+        setEnrichedClients(enriched);
+        setIsEnriching(false);
+      };
+      enrichClients();
+    }
+  }, [clients, firestore]);
+
+  const handleStatusChange = (clientId: string, newStatus: ClientStatus) => {
+    if (!firestore) return;
+    const clientRef = doc(firestore, 'clients', clientId);
+    updateDocumentNonBlocking(clientRef, { status: newStatus });
+  };
+
+  const pipelineClients = enrichedClients.filter(c => c.status === 'Prospect' || c.status === 'Negotiation');
+  const displayLoading = isLoading || isEnriching;
 
   return (
     <Card>
@@ -28,6 +82,11 @@ export default function SalesPipelinePage() {
         </CardDescription>
       </CardHeader>
       <CardContent>
+        {displayLoading ? (
+          <div className="flex justify-center items-center h-64">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
+        ) : (
         <Table>
           <TableHeader>
             <TableRow>
@@ -52,13 +111,16 @@ export default function SalesPipelinePage() {
                   </Badge>
                 </TableCell>
                 <TableCell className="hidden md:table-cell">
-                   <div className="flex items-center gap-2">
-                    <Avatar className="h-7 w-7">
-                        <AvatarImage src={client.owner.avatarUrl} alt={client.owner.name} />
-                        <AvatarFallback>{client.owner.name.charAt(0)}</AvatarFallback>
-                    </Avatar>
-                    <span>{client.owner.name}</span>
-                  </div>
+                   {client.ownerDetails ? (
+                    <div className="flex items-center gap-2">
+                      <Avatar className="h-7 w-7">
+                          <AvatarFallback>{client.ownerDetails.firstName?.charAt(0)}{client.ownerDetails.lastName?.charAt(0)}</AvatarFallback>
+                      </Avatar>
+                      <span>{client.ownerDetails.firstName} {client.ownerDetails.lastName}</span>
+                    </div>
+                  ) : (
+                     <span className="text-muted-foreground">N/A</span>
+                  )}
                 </TableCell>
                 <TableCell>
                   <DropdownMenu>
@@ -73,7 +135,10 @@ export default function SalesPipelinePage() {
                       <DropdownMenuSub>
                         <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
                         <DropdownMenuSubContent>
-                          <DropdownMenuRadioGroup value={client.status}>
+                          <DropdownMenuRadioGroup 
+                            value={client.status} 
+                            onValueChange={(value) => handleStatusChange(client.id, value as ClientStatus)}
+                          >
                             <DropdownMenuRadioItem value="Prospect">Prospect</DropdownMenuRadioItem>
                             <DropdownMenuRadioItem value="Negotiation">Negotiation</DropdownMenuRadioItem>
                             <DropdownMenuRadioItem value="Closed-Won">Closed-Won</DropdownMenuRadioItem>
@@ -89,6 +154,7 @@ export default function SalesPipelinePage() {
             ))}
           </TableBody>
         </Table>
+        )}
       </CardContent>
     </Card>
   );

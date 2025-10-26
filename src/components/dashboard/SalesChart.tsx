@@ -1,38 +1,44 @@
-"use client";
+'use client';
 
-import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from "recharts";
+import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts';
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
-import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
-
-const data = [
-  { month: "Jan", sales: Math.floor(Math.random() * 5000) + 1000 },
-  { month: "Feb", sales: Math.floor(Math.random() * 5000) + 1000 },
-  { month: "Mar", sales: Math.floor(Math.random() * 5000) + 1000 },
-  { month: "Apr", sales: Math.floor(Math.random() * 5000) + 1000 },
-  { month: "May", sales: Math.floor(Math.random() * 5000) + 1000 },
-  { month: "Jun", sales: Math.floor(Math.random() * 5000) + 1000 },
-  { month: "Jul", sales: Math.floor(Math.random() * 5000) + 1000 },
-  { month: "Aug", sales: Math.floor(Math.random() * 5000) + 1000 },
-  { month: "Sep", sales: Math.floor(Math.random() * 5000) + 1000 },
-  { month: "Oct", sales: Math.floor(Math.random() * 5000) + 1000 },
-  { month: "Nov", sales: Math.floor(Math.random() * 5000) + 1000 },
-  { month: "Dec", sales: Math.floor(Math.random() * 5000) + 1000 },
-];
+} from '@/components/ui/card';
+import { ChartContainer, ChartTooltipContent } from '@/components/ui/chart';
+import { useMemo } from 'react';
+import { format, getMonth } from 'date-fns';
+import type { Sale } from '@/lib/types';
 
 const chartConfig = {
   sales: {
-    label: "Sales",
-    color: "hsl(var(--primary))",
+    label: 'Sales',
+    color: 'hsl(var(--primary))',
   },
 };
 
-export function SalesChart() {
+interface SalesChartProps {
+  salesData: Sale[] | null;
+}
+
+export function SalesChart({ salesData }: SalesChartProps) {
+  const data = useMemo(() => {
+    const monthlySales = Array.from({ length: 12 }, () => 0);
+    
+    salesData?.forEach(sale => {
+      const month = getMonth(new Date(sale.closedDate));
+      monthlySales[month] += sale.amount;
+    });
+
+    return monthlySales.map((sales, index) => ({
+      month: format(new Date(0, index), 'MMM'),
+      sales,
+    }));
+  }, [salesData]);
+
   return (
     <Card>
       <CardHeader>
@@ -56,14 +62,16 @@ export function SalesChart() {
                   fontSize={12}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(value) => `$${value / 1000}k`}
+                  tickFormatter={(value) => `$${Number(value) / 1000}k`}
                 />
                 <Tooltip
                   cursor={{ fill: 'hsl(var(--muted))' }}
-                  content={<ChartTooltipContent
+                  content={
+                    <ChartTooltipContent
                       formatter={(value) => `$${Number(value).toLocaleString()}`}
                       indicator="dot"
-                  />}
+                    />
+                  }
                 />
                 <Bar dataKey="sales" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
               </BarChart>

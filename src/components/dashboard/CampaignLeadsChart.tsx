@@ -1,29 +1,40 @@
-"use client";
+'use client';
 
-import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from "recharts";
+import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts';
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
-import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
-import { campaigns } from "@/lib/data";
-
+} from '@/components/ui/card';
+import { ChartContainer, ChartTooltipContent } from '@/components/ui/chart';
+import type { Campaign } from '@/lib/types';
+import { useMemo } from 'react';
 
 const chartConfig = {
   leads: {
-    label: "Leads",
-    color: "hsl(var(--primary))",
+    label: 'Leads',
+    color: 'hsl(var(--primary))',
   },
 };
 
-export function CampaignLeadsChart() {
-  const chartData = campaigns.map(c => ({
-    name: c.name.split(' ')[0], // Use Q1, Q2 etc.
-    leads: c.leads,
-  })).slice(0, 6); // show recent 6 campaigns
+interface CampaignLeadsChartProps {
+  campaignData: Campaign[] | null;
+}
+
+export function CampaignLeadsChart({ campaignData }: CampaignLeadsChartProps) {
+  const chartData = useMemo(() => {
+    return (
+      campaignData
+        ?.map((c) => ({
+          name: c.name.split(' ')[0], // Use Q1, Q2 etc.
+          leads: c.leads,
+        }))
+        .slice(0, 6) || []
+    ); // show recent 6 campaigns
+  }, [campaignData]);
+
 
   return (
     <Card>
@@ -46,8 +57,8 @@ export function CampaignLeadsChart() {
               >
                 <defs>
                   <linearGradient id="colorLeads" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.8}/>
-                    <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.8} />
+                    <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <XAxis
@@ -63,10 +74,14 @@ export function CampaignLeadsChart() {
                   tickLine={false}
                   axisLine={false}
                 />
-                <Tooltip
-                  content={<ChartTooltipContent indicator="dot" />}
+                <Tooltip content={<ChartTooltipContent indicator="dot" />} />
+                <Area
+                  type="monotone"
+                  dataKey="leads"
+                  stroke="hsl(var(--primary))"
+                  fillOpacity={1}
+                  fill="url(#colorLeads)"
                 />
-                <Area type="monotone" dataKey="leads" stroke="hsl(var(--primary))" fillOpacity={1} fill="url(#colorLeads)" />
               </AreaChart>
             </ResponsiveContainer>
           </ChartContainer>

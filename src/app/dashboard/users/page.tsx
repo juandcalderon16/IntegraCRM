@@ -1,7 +1,7 @@
+'use client';
 import {
   Avatar,
-  AvatarFallback,
-  AvatarImage,
+  AvatarFallback
 } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,20 +28,23 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { users } from "@/lib/data";
-import type { UserRole } from "@/lib/types";
-import { MoreHorizontal, PlusCircle, Search } from "lucide-react";
-import { format } from "date-fns";
+import type { User } from "@/lib/types";
+import { MoreHorizontal, PlusCircle, Search, Loader2 } from "lucide-react";
+import { useFirestore, useCollection } from "@/firebase";
+import { collection } from "firebase/firestore";
+import { useMemoFirebase } from "@/firebase/provider";
 
-const roleColors: Record<UserRole, string> = {
-  Administrator: "bg-red-500",
-  Manager: "bg-orange-500",
-  Sales: "bg-green-500",
-  Service: "bg-blue-500",
-  Analyst: "bg-purple-500",
-};
 
 export default function UsersPage() {
+  const firestore = useFirestore();
+  
+  const usersCollectionRef = useMemoFirebase(() => {
+      if (!firestore) return null;
+      return collection(firestore, 'users');
+  }, [firestore]);
+
+  const { data: users, isLoading } = useCollection<User>(usersCollectionRef);
+
   return (
     <Card>
       <CardHeader>
@@ -65,39 +68,39 @@ export default function UsersPage() {
         </div>
       </CardHeader>
       <CardContent>
+        {isLoading ? (
+          <div className="flex justify-center items-center h-64">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
+        ) : (
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>User</TableHead>
               <TableHead>Role</TableHead>
-              <TableHead className="hidden md:table-cell">Last Login</TableHead>
               <TableHead>
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {users.map((user) => (
+            {users?.map((user) => (
               <TableRow key={user.id}>
                 <TableCell>
                   <div className="flex items-center gap-3">
                     <Avatar className="h-9 w-9">
-                      <AvatarImage src={user.avatarUrl} alt="Avatar" />
-                      <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+                      <AvatarFallback>{user.firstName?.charAt(0)}{user.lastName?.charAt(0)}</AvatarFallback>
                     </Avatar>
                     <div className="grid gap-1">
-                      <p className="font-medium">{user.name}</p>
+                      <p className="font-medium">{user.firstName} {user.lastName}</p>
                       <p className="text-sm text-muted-foreground">{user.email}</p>
                     </div>
                   </div>
                 </TableCell>
                 <TableCell>
                   <Badge variant="secondary" className="text-white" style={{ backgroundColor: `hsl(var(--primary))` }}>
-                    {user.role}
+                    {user.roleId}
                   </Badge>
-                </TableCell>
-                <TableCell className="hidden md:table-cell">
-                  {format(user.lastLogin, "PPP")}
                 </TableCell>
                 <TableCell>
                   <DropdownMenu>
@@ -118,6 +121,7 @@ export default function UsersPage() {
             ))}
           </TableBody>
         </Table>
+        )}
       </CardContent>
     </Card>
   );

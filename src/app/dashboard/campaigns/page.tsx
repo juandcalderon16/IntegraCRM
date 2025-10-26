@@ -1,3 +1,5 @@
+'use client';
+
 import {
   Card,
   CardContent,
@@ -13,12 +15,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { campaigns } from "@/lib/data";
+import type { Campaign } from "@/lib/types";
 import { format } from "date-fns";
 import { CampaignAnalysis } from "@/components/campaigns/CampaignAnalysis";
 import { Progress } from "@/components/ui/progress";
+import { useFirestore, useCollection } from "@/firebase";
+import { collection } from "firebase/firestore";
+import { Loader2 } from "lucide-react";
+import { useMemoFirebase } from "@/firebase/provider";
+
 
 export default function CampaignsPage() {
+  const firestore = useFirestore();
+  const campaignsCollectionRef = useMemoFirebase(() => firestore ? collection(firestore, 'campaigns') : null, [firestore]);
+  const { data: campaigns, isLoading } = useCollection<Campaign>(campaignsCollectionRef);
+
   return (
     <div className="space-y-8">
       <CampaignAnalysis />
@@ -31,6 +42,11 @@ export default function CampaignsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {isLoading ? (
+            <div className="flex justify-center items-center h-64">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+          ) : (
           <Table>
             <TableHeader>
               <TableRow>
@@ -42,14 +58,14 @@ export default function CampaignsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {campaigns.map((campaign) => (
+              {campaigns?.map((campaign) => (
                 <TableRow key={campaign.id}>
                   <TableCell>
                     <div className="font-medium">{campaign.name}</div>
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">
-                    {format(campaign.startDate, "LLL d")} -{" "}
-                    {format(campaign.endDate, "LLL d, yyyy")}
+                    {format(new Date(campaign.startDate), "LLL d")} -{" "}
+                    {format(new Date(campaign.endDate), "LLL d, yyyy")}
                   </TableCell>
                   <TableCell className="text-right">
                     ${campaign.budget.toLocaleString()}
@@ -67,6 +83,7 @@ export default function CampaignsPage() {
               ))}
             </TableBody>
           </Table>
+          )}
         </CardContent>
       </Card>
     </div>

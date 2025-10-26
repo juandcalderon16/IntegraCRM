@@ -1,14 +1,19 @@
+'use client';
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { clients } from "@/lib/data";
-import type { ClientStatus } from "@/lib/types";
+import type { Client, ClientStatus, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { MoreHorizontal, PlusCircle, FileDown } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileDown, Loader2 } from "lucide-react";
+import { useFirestore, useCollection } from "@/firebase";
+import { collection, doc, getDoc } from "firebase/firestore";
+import { useEffect, useState } from "react";
+import { useMemoFirebase } from "@/firebase/provider";
 
 const statusColors: Record<ClientStatus, string> = {
   "Prospect": "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800",
@@ -17,7 +22,41 @@ const statusColors: Record<ClientStatus, string> = {
   "Closed-Lost": "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800",
 };
 
+type EnrichedClient = Client & { ownerDetails?: User };
+
 export default function ClientsPage() {
+  const firestore = useFirestore();
+  const clientsCollectionRef = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
+  const { data: clients, isLoading } = useCollection<Client>(clientsCollectionRef);
+  const [enrichedClients, setEnrichedClients] = useState<EnrichedClient[]>([]);
+  const [isEnriching, setIsEnriching] = useState(false);
+
+  useEffect(() => {
+    if (clients && firestore) {
+      const enrichClients = async () => {
+        setIsEnriching(true);
+        const enriched = await Promise.all(
+          clients.map(async (client) => {
+            let ownerDetails: User | undefined = undefined;
+            if (client.ownerId) {
+              const userRef = doc(firestore, "users", client.ownerId);
+              const userSnap = await getDoc(userRef);
+              if (userSnap.exists()) {
+                ownerDetails = userSnap.data() as User;
+              }
+            }
+            return { ...client, ownerDetails };
+          })
+        );
+        setEnrichedClients(enriched);
+        setIsEnriching(false);
+      };
+      enrichClients();
+    }
+  }, [clients, firestore]);
+
+  const displayLoading = isLoading || isEnriching;
+
   return (
     <Card>
       <CardHeader>
@@ -41,6 +80,11 @@ export default function ClientsPage() {
         </div>
       </CardHeader>
       <CardContent>
+         {displayLoading ? (
+          <div className="flex justify-center items-center h-64">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
+        ) : (
         <Table>
           <TableHeader>
             <TableRow>
@@ -54,7 +98,7 @@ export default function ClientsPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {clients.map((client) => (
+            {enrichedClients.map((client) => (
               <TableRow key={client.id}>
                 <TableCell>
                   <div className="font-medium">{client.name}</div>
@@ -66,16 +110,19 @@ export default function ClientsPage() {
                   </Badge>
                 </TableCell>
                 <TableCell className="hidden md:table-cell">
-                  <div className="flex items-center gap-2">
-                    <Avatar className="h-7 w-7">
-                        <AvatarImage src={client.owner.avatarUrl} alt={client.owner.name} />
-                        <AvatarFallback>{client.owner.name.charAt(0)}</AvatarFallback>
-                    </Avatar>
-                    <span>{client.owner.name}</span>
-                  </div>
+                  {client.ownerDetails ? (
+                    <div className="flex items-center gap-2">
+                        <Avatar className="h-7 w-7">
+                            <AvatarFallback>{client.ownerDetails.firstName?.charAt(0)}{client.ownerDetails.lastName?.charAt(0)}</AvatarFallback>
+                        </Avatar>
+                        <span>{client.ownerDetails.firstName} {client.ownerDetails.lastName}</span>
+                    </div>
+                  ) : (
+                    <span className="text-muted-foreground">N/A</span>
+                  )}
                 </TableCell>
                 <TableCell className="hidden lg:table-cell">
-                  {format(client.createdAt, 'PP')}
+                  {format(new Date(client.createdAt), 'PP')}
                 </TableCell>
                 <TableCell>
                   <DropdownMenu>
@@ -97,6 +144,7 @@ export default function ClientsPage() {
             ))}
           </TableBody>
         </Table>
+        )}
       </CardContent>
     </Card>
   );
