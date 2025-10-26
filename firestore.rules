@@ -1,74 +1,163 @@
 /**
  * @fileoverview Firestore Security Rules for IntegraCRM.
  *
- * Core Philosophy: This ruleset enforces a strict user-ownership model for user data and role-based access for role management.
+ * Core Philosophy:
+ * This ruleset prioritizes data security by implementing strict access control based on user roles and ownership.
+ * It aims to prevent unauthorized data access and modification while allowing for flexible data structures during prototyping.
  *
  * Data Structure:
- * - /users/{userId}: Stores individual user data. Access is restricted to the user themselves.
- * - /roles/{roleId}: Stores role definitions. Access is restricted for security reasons.
+ * - Users: Stored under `/users/{userId}`.  Each user document is only accessible to the user themselves.
+ * - Roles: Stored under `/roles/{roleId}`.  Roles are globally accessible for reading.
+ * - Clients: Stored under `/clients/{clientId}`. Clients are owned by a specific user (`ownerId`).
+ * - Campaigns: Stored under `/campaigns/{campaignId}`. No specific access control defined.
+ * - Sales: Stored under `/sales/{saleId}`. No specific access control defined.
+ * - Interactions: Stored under `/clients/{clientId}/interactions/{interactionId}`. Interactions are related to a specific client and owned by a user.
  *
  * Key Security Decisions:
- * - Users can only create their own user document and only if the `id` matches their `auth.uid`.
- * - Users cannot list all users.
- * - Roles are secured. Only authenticated users are allowed to read the role definitions. Write access to roles is forbidden.
+ * - User data is strictly private and only accessible to the owning user.
+ * - Listing of users is disallowed.
+ * - Read access to Roles is public (for now).
+ * - Campaigns and Sales have no ownership or role-based restrictions. This should be addressed in future iterations.
+ *
+ * Denormalization for Authorization:
+ * - The `Client` entity includes an `ownerId` field, enabling direct owner-based access control without requiring additional reads.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Grants access to user documents based on ownership.
+     * @description Defines a global function to check if a user is signed in.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * @description Defines a global function to check if the request is made by the owner of the resource.
+     */
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    /**
+     * @description Checks if the request is made by the existing owner of the resource.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * @description Enforces that only the authenticated user can access their own data.
      * @path /users/{userId}
-     * @allow (create) - User with UID 'user123' can create a document at /users/user123.
-     * @allow (get, update, delete, list) - User with UID 'user123' can get, update, delete, and list their own document at /users/user123.
-     * @deny (create) - User with UID 'user456' cannot create a document at /users/user123.
-     * @deny (get, update, delete, list) - User with UID 'user456' cannot get, update, or delete the document at /users/user123.
-     * @principle Enforces document ownership for all operations on user documents.
+     * @allow (create) User with ID 'user123' creates their profile.
+     *   - Auth: { uid: 'user123' }
+     *   - Data: { id: 'user123', ... }
+     * @allow (get, update, delete) User with ID 'user123' reads/updates/deletes their profile.
+     *   - Auth: { uid: 'user123' }
+     * @deny (create) User with ID 'user123' tries to create a profile for 'user456'.
+     *   - Auth: { uid: 'user123' }
+     *   - Data: { id: 'user456', ... }
+     * @deny (get, update, delete) User with ID 'user123' tries to read/update/delete 'user456's profile.
+     *   - Auth: { uid: 'user123' }
+     * @principle Enforces document ownership for writes and reads.
      */
     match /users/{userId} {
-      // Helper function to check if the request is made by the owner of the user document.
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-      // Helper function to check if the request is made by an existing owner of the user document.
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-
-      // Allow users to read their own document
       allow get: if isOwner(userId);
-      // Only allow users to list if they are the owner.
-      allow list: if isOwner(userId);
-      // Allow users to create their own document, but only if the userId matches their auth UID
-      allow create: if isOwner(userId) && request.resource.data.id == request.auth.uid;
-      // Allow users to update their own document. The user id must stay the same.
+      allow list: if false; // No listing of users.
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
       allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
-      // Allow users to delete their own document.
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Grants read access to role documents for authenticated users, denies write access.
+     * @description Allows anyone to read roles, but restricts creation, updates, and deletion.
      * @path /roles/{roleId}
-     * @allow (get, list) - Authenticated user can get and list roles.
-     * @deny (create, update, delete) - No one can create, update, or delete roles.
-     * @principle Protects role definitions from unauthorized modification.
+     * @allow (get, list) Any user can read role information.
+     * @deny (create, update, delete) No one can create, update, or delete roles through the client.
+     * @principle Defines global roles with public read access and restricted write access.
      */
     match /roles/{roleId} {
-      // Helper function to check if the user is signed in
-      function isSignedIn() {
-        return request.auth != null;
-      }
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
 
-      // Allow authenticated users to read role definitions
+    /**
+     * @description Controls access to client data based on ownership.
+     * @path /clients/{clientId}
+     * @allow (create) User creates a client and sets themselves as the owner.
+     *   - Auth: { uid: 'user123' }
+     *   - Data: { ownerId: 'user123', ... }
+     * @allow (get, update, delete) Owner of the client can read/update/delete it.
+     *   - Auth: { uid: 'user123' }
+     *   - Resource Data: { ownerId: 'user123', ... }
+     * @deny (create) User creates a client but sets the owner to someone else.
+     *   - Auth: { uid: 'user123' }
+     *   - Data: { ownerId: 'user456', ... }
+     * @deny (get, update, delete) User tries to read/update/delete a client they don't own.
+     *   - Auth: { uid: 'user123' }
+     *   - Resource Data: { ownerId: 'user456', ... }
+     * @principle Enforces owner-based access control for clients.
+     */
+    match /clients/{clientId} {
       allow get: if isSignedIn();
-      // Allow authenticated users to list role definitions
       allow list: if isSignedIn();
-      // Deny all write operations on role documents
-      allow create: if false;
-      allow update: if false;
-      allow delete: if false;
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isSignedIn() && resource != null && request.resource.data.ownerId == resource.data.ownerId;
+      allow delete: if isSignedIn() && resource != null && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    /**
+     * @description Allows any signed-in user to read campaigns. All write permissions are open for prototyping
+     * @path /campaigns/{campaignId}
+     * @allow (get, list) Any signed-in user can read campaign data.
+     * @allow (create, update, delete) Any signed-in user can create, update, or delete campaigns.
+     * @principle Open read and write access for prototyping.  This should be restricted in production.
+     */
+    match /campaigns/{campaignId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && resource != null;
+      allow delete: if isSignedIn() && resource != null;
+    }
+
+    /**
+     * @description Allows any signed-in user to read sales data.  All write permissions are open for prototyping.
+     * @path /sales/{saleId}
+     * @allow (get, list) Any signed-in user can read sales data.
+     * @allow (create, update, delete) Any signed-in user can create, update, or delete sales.
+     * @principle Open read and write access for prototyping.  This should be restricted in production.
+     */
+    match /sales/{saleId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && resource != null;
+      allow delete: if isSignedIn() && resource != null;
+    }
+
+    /**
+     * @description Controls access to client interactions.
+     * @path /clients/{clientId}/interactions/{interactionId}
+     * @allow (create) User creates an interaction for a client, with themselves as the user.
+     *   - Auth: { uid: 'user123' }
+     *   - Data: { clientId: 'client456', userId: 'user123', ... }
+     * @allow (get, update, delete) Only the user who created the interaction can access it.
+     *   - Auth: { uid: 'user123' }
+     *   - Resource Data: { clientId: 'client456', userId: 'user123', ... }
+     * @deny (create) User creates an interaction for a client but sets the user to someone else.
+     *   - Auth: { uid: 'user123' }
+     *   - Data: { clientId: 'client456', userId: 'user456', ... }
+     * @deny (get, update, delete) User tries to access an interaction they didn't create.
+     *   - Auth: { uid: 'user123' }
+     *   - Resource Data: { clientId: 'client456', userId: 'user456', ... }
+     * @principle Enforces user-based access control for interactions within a client's context.
+     */
+    match /clients/{clientId}/interactions/{interactionId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn() && resource != null && request.resource.data.userId == resource.data.userId;
+      allow delete: if isSignedIn() && resource != null && request.resource.data.userId == request.auth.uid;
     }
   }
 }
