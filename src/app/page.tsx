@@ -13,7 +13,7 @@ export default function LandingPage() {
           <h1 className="text-2xl font-bold font-headline text-primary">IntegraCRM</h1>
         </div>
         <Button asChild>
-          <Link href="/dashboard">
+          <Link href="/login">
             Login <ArrowRight className="ml-2 h-4 w-4" />
           </Link>
         </Button>
@@ -35,7 +35,7 @@ export default function LandingPage() {
               </p>
               <div className="mt-10 flex items-center justify-center gap-x-6">
                 <Button asChild size="lg">
-                  <Link href="/dashboard">
+                  <Link href="/login">
                     Get Started Free
                   </Link>
                 </Button>

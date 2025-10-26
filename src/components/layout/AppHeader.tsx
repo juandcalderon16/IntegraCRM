@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Avatar,
   AvatarFallback,
@@ -9,16 +9,11 @@ import {
 } from "@/components/ui/avatar";
 import {
   Bell,
-  Briefcase,
   ChevronDown,
   LayoutDashboard,
   LogOut,
-  Megaphone,
   Plus,
   Settings,
-  Target,
-  Users,
-  FileText,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -32,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { useAuth, useUser } from "@/firebase";
 
 const pathToTitleMap: { [key: string]: string } = {
   "/dashboard": "Dashboard",
@@ -46,6 +42,19 @@ const pathToTitleMap: { [key: string]: string } = {
 export function AppHeader() {
   const pathname = usePathname();
   const pageTitle = pathToTitleMap[pathname] || "Dashboard";
+  const auth = useAuth();
+  const { user } = useUser();
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    await auth.signOut();
+    router.push('/');
+  };
+
+  const getInitials = (name: string | null | undefined) => {
+    if (!name) return 'U';
+    return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+  }
 
   return (
     <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b bg-card px-4 md:px-6">
@@ -66,10 +75,10 @@ export function AppHeader() {
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="flex items-center gap-2 p-1 h-auto rounded-full">
               <Avatar className="h-8 w-8">
-                <AvatarImage src="https://i.pravatar.cc/40?u=admin" alt="Admin" />
-                <AvatarFallback>AD</AvatarFallback>
+                {user?.photoURL && <AvatarImage src={user.photoURL} alt={user.displayName || 'User'} />}
+                <AvatarFallback>{getInitials(user?.displayName || user?.email)}</AvatarFallback>
               </Avatar>
-              <span className="hidden lg:inline">Admin</span>
+              <span className="hidden lg:inline">{user?.displayName || (user?.isAnonymous ? 'Anonymous' : user?.email)}</span>
               <ChevronDown className="h-4 w-4 hidden lg:inline text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
@@ -77,21 +86,23 @@ export function AppHeader() {
             <DropdownMenuLabel>My Account</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <LayoutDashboard className="mr-2 h-4 w-4" />
-                <span>Dashboard</span>
+              <DropdownMenuItem asChild>
+                <Link href="/dashboard">
+                  <LayoutDashboard className="mr-2 h-4 w-4" />
+                  <span>Dashboard</span>
+                </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Settings className="mr-2 h-4 w-4" />
-                <span>Settings</span>
+              <DropdownMenuItem asChild>
+                <Link href="/dashboard/settings">
+                  <Settings className="mr-2 h-4 w-4" />
+                  <span>Settings</span>
+                </Link>
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link href="/">
-                <LogOut className="mr-2 h-4 w-4" />
-                <span>Log out</span>
-              </Link>
+            <DropdownMenuItem onClick={handleLogout}>
+              <LogOut className="mr-2 h-4 w-4" />
+              <span>Log out</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
