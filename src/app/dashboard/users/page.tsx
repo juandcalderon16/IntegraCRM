@@ -41,17 +41,15 @@ const roleColors: Record<UserRole, string> = {
   Manager: "bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:border-purple-800",
 };
 
-// Static user data to avoid Firestore permission errors
-const staticUsers: User[] = [
+export default function UsersPage() {
+  const [isAddUserOpen, setAddUserOpen] = useState(false);
+  
+  // Static user data moved inside the component
+  const [users, setUsers] = useState<User[]>([
     { id: "1", firstName: "Admin", lastName: "User", email: "admin@integracrm.com", roleId: "Administrator" },
     { id: "2", firstName: "John", lastName: "Doe", email: "john.doe@example.com", roleId: "Sales" },
     { id: "3", firstName: "Jane", lastName: "Smith", email: "jane.smith@example.com", roleId: "Manager" },
-];
-
-
-export default function UsersPage() {
-  const [isAddUserOpen, setAddUserOpen] = useState(false);
-  const [users, setUsers] = useState<User[]>(staticUsers);
+  ]);
 
   const handleAddUser = (newUser: Omit<User, 'id'>) => {
     setUsers(currentUsers => [
