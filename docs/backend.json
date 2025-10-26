@@ -1,0 +1,111 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user in the IntegraCRM system.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "firstName": {
+          "type": "string",
+          "description": "First name of the user."
+        },
+        "lastName": {
+          "type": "string",
+          "description": "Last name of the user."
+        },
+        "email": {
+          "type": "string",
+          "description": "Email address of the user.",
+          "format": "email"
+        },
+        "roleId": {
+          "type": "string",
+          "description": "Reference to Role. (Relationship: User 1:N Role)"
+        }
+      },
+      "required": [
+        "id",
+        "firstName",
+        "lastName",
+        "email",
+        "roleId"
+      ]
+    },
+    "Role": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Role",
+      "type": "object",
+      "description": "Represents a role in the IntegraCRM system.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Role entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the role (e.g., Administrator, Salesperson)."
+        },
+        "permissions": {
+          "type": "array",
+          "description": "List of permissions associated with the role.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "permissions"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user data. Includes denormalized roleId for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/roles/{roleId}",
+        "definition": {
+          "entityName": "Role",
+          "schema": {
+            "$ref": "#/backend/entities/Role"
+          },
+          "description": "Stores role definitions and permissions.",
+          "params": [
+            {
+              "name": "roleId",
+              "description": "The unique identifier for the role."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to support the IntegraCRM's user management, client/prospect management, sales pipeline, and reporting features while adhering to the principles of Authorization Independence, Structural Segregation, and Access Modeling.  Authorization Independence is achieved through denormalization. For example, user roles, managed in the `roles` collection, are copied to the `User` document to avoid `get()` calls in security rules.  Structural Segregation is implemented by separating user data (`/users/{userId}`) from global roles (`/roles/{roleId}`) and top-level client data (`/clients/{clientId}`). This ensures that each collection has a homogeneous security posture. Access Modeling uses path-based ownership for user-specific data and a membership map (if collaborative access is required in the future - not explicitly stated now, but a good pattern to implement). QAPs (Queries are not Filters) is supported through structural segregation and explicit role definitions.  For example, listing clients is secure because access is controlled via roles and explicit permissions rather than filtering within the query itself. Denormalized data, such as role information within user documents, further enhances security by enabling rules that directly assess user privileges without needing to retrieve related role documents, maintaining atomic operations."
+  }
+}

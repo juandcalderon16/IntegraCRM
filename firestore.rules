@@ -1,0 +1,74 @@
+/**
+ * @fileoverview Firestore Security Rules for IntegraCRM.
+ *
+ * Core Philosophy: This ruleset enforces a strict user-ownership model for user data and role-based access for role management.
+ *
+ * Data Structure:
+ * - /users/{userId}: Stores individual user data. Access is restricted to the user themselves.
+ * - /roles/{roleId}: Stores role definitions. Access is restricted for security reasons.
+ *
+ * Key Security Decisions:
+ * - Users can only create their own user document and only if the `id` matches their `auth.uid`.
+ * - Users cannot list all users.
+ * - Roles are secured. Only authenticated users are allowed to read the role definitions. Write access to roles is forbidden.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * @description Grants access to user documents based on ownership.
+     * @path /users/{userId}
+     * @allow (create) - User with UID 'user123' can create a document at /users/user123.
+     * @allow (get, update, delete, list) - User with UID 'user123' can get, update, delete, and list their own document at /users/user123.
+     * @deny (create) - User with UID 'user456' cannot create a document at /users/user123.
+     * @deny (get, update, delete, list) - User with UID 'user456' cannot get, update, or delete the document at /users/user123.
+     * @principle Enforces document ownership for all operations on user documents.
+     */
+    match /users/{userId} {
+      // Helper function to check if the request is made by the owner of the user document.
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      // Helper function to check if the request is made by an existing owner of the user document.
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
+      // Allow users to read their own document
+      allow get: if isOwner(userId);
+      // Only allow users to list if they are the owner.
+      allow list: if isOwner(userId);
+      // Allow users to create their own document, but only if the userId matches their auth UID
+      allow create: if isOwner(userId) && request.resource.data.id == request.auth.uid;
+      // Allow users to update their own document. The user id must stay the same.
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      // Allow users to delete their own document.
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Grants read access to role documents for authenticated users, denies write access.
+     * @path /roles/{roleId}
+     * @allow (get, list) - Authenticated user can get and list roles.
+     * @deny (create, update, delete) - No one can create, update, or delete roles.
+     * @principle Protects role definitions from unauthorized modification.
+     */
+    match /roles/{roleId} {
+      // Helper function to check if the user is signed in
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      // Allow authenticated users to read role definitions
+      allow get: if isSignedIn();
+      // Allow authenticated users to list role definitions
+      allow list: if isSignedIn();
+      // Deny all write operations on role documents
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
